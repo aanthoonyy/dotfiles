@@ -148,6 +148,24 @@ local function add_review_help()
   end
 end
 
+-- diffview hides "Changes" once everything is staged; keep it so it's obvious you're done
+local function keep_changes_section()
+  local name = "diffview.scene.views.diff.render"
+  local render = require(name)
+  package.loaded[name] = function(panel)
+    render(panel)
+    local files = panel.render_data and panel.files
+    if files and #files.working == 0 and (#files.staged > 0 or #files.conflicting > 0) then
+      local comp = panel.components.working.title.comp
+      comp:add_text("Changes ", "DiffviewFilePanelTitle")
+      comp:add_text("(0)", "DiffviewFilePanelCounter")
+      comp:ln()
+      panel.components.working.files.comp:add_line("  nothing left to review", "Comment")
+      panel.components.working.margin.comp:add_line()
+    end
+  end
+end
+
 -- jump to the first change the first time each file is opened in a review
 local function jump_to_first_change(winid)
   local function jump()
@@ -184,14 +202,16 @@ return {
   config = function(_, opts)
     require("diffview").setup(opts)
     add_review_help()
+    keep_changes_section()
   end,
   opts = {
     hooks = {
       view_closed = remove_review_cmds,
       diff_buf_win_enter = function(bufnr, winid, ctx)
         add_review_cmds(bufnr, true)
-        -- show the whole file instead of folding unchanged lines
-        vim.opt_local.foldenable = false
+        -- folds exist but start open; zM closes unchanged sections, zR opens them again
+        vim.wo[winid].foldenable = true
+        vim.wo[winid].foldlevel = 99
 
         set_review_colors()
 
