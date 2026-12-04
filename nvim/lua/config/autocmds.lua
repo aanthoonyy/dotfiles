@@ -32,3 +32,15 @@ if vim.env.KITTY_WINDOW_ID then
   })
   terminal_background(false)
 end
+
+-- Keep LSP off diffview's old-revision buffers (clangd can't decode diffview:// URIs)
+vim.api.nvim_create_autocmd("LspAttach", {
+  group = vim.api.nvim_create_augroup("diffview_no_lsp", { clear = true }),
+  callback = function(args)
+    if vim.api.nvim_buf_get_name(args.buf):match("^diffview://") then
+      vim.schedule(function()
+        vim.lsp.buf_detach_client(args.buf, args.data.client_id)
+      end)
+    end
+  end,
+})

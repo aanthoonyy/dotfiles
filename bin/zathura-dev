@@ -3,7 +3,7 @@
 set -euo pipefail
 repo_dir="${ZATHURA_REPO_DIR:-$HOME/Documents/zathura}"
 if (( $# == 0 )); then
-  set -- "$repo_dir/Advanced.Programming.in.the.UNIX.Environment.3rd.Edition.0321637739.pdf"
+  set -- "$HOME/Documents/Advanced.Programming.in.the.UNIX.Environment.3rd.Edition.0321637739.pdf"
 fi
 build_dir="$repo_dir/build/dev"
 prefix_dir="$repo_dir/build/dev-prefix"
