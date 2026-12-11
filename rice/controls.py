@@ -163,15 +163,7 @@ class Controls(Gtk.Window):
         if name.startswith('{'):
             event = json.loads(name)
             name = event['panel']
-            widths = {'sound': 26, 'network': 26, 'calendar': 154, 'power': 26}
-            if name not in widths:
-                return False
-            preceding = list(widths)[:list(widths).index(name)]
-            left = event['x'] - sum(widths[key] for key in preceding)
-            self.targets = {}
-            for key, width in widths.items():
-                self.targets[key] = (left, event['y'], width, event['height'])
-                left += width
+            self.targets = event.get('targets') or {}
         if name not in ('sound', 'sound_outputs', 'network', 'calendar', 'power', 'power_confirm'):
             return False
         if toggle and self.get_visible() and self.panel == name:

@@ -10,6 +10,8 @@
 !/rice/status.py
 !/rice/controls.py
 !/rice/windows.py
+!/rice/display.sh
+!/rice/test_rice.py
 !/rice/tux-original.jpg
 !/rice/wallpaper-tux-light.png
 !/nvim/

@@ -184,7 +184,7 @@ workspace_auto_back_and_forth yes
 focus_follows_mouse no
 for_window [window_role="pop-up"] floating enable
 for_window [class="Pavucontrol"] floating enable
-exec --no-startup-id xrandr --output DP-1 --primary --mode 1920x1080 --rate 239.964
+exec --no-startup-id ~/.config/rice/display.sh
 exec_always --no-startup-id feh --no-fehbg --bg-fill ~/.config/rice/wallpaper-tux-light.png
 exec --no-startup-id picom --config ~/.config/picom/picom.conf
 
@@ -208,7 +208,7 @@ bar {
         workspace_buttons yes
         strip_workspace_numbers no
         binding_mode_indicator yes
-        tray_output DP-1
+        tray_output primary
         padding 2 0 2 0
         workspace_min_width 24
         colors {

@@ -16,18 +16,34 @@ def command(*args):
         return ''
 
 
+# Character counts, not pixels: i3bar measures these as min_width strings in the bar font.
+# shortcut: text wider than its min_width string breaks the ratio, recalibrate if the clock grows.
+WIDTHS = {'sound': 4, 'network': 4, 'calendar': 22, 'power': 4}
+
+
+def targets_for(event, name):
+    """i3bar measures the clicked block; the shared ratio gives the other three."""
+    width = event.get('width')
+    if not width:
+        return {}
+    unit = width / WIDTHS[name]
+    order = list(WIDTHS)
+    left = event.get('x', 0) - event.get('relative_x', 0) - unit * sum(WIDTHS[key] for key in order[:order.index(name)])
+    top = event.get('y', 0) - event.get('relative_y', 0)
+    targets = {}
+    for key in order:
+        targets[key] = [left, top, unit * WIDTHS[key], event.get('height', 26)]
+        left += unit * WIDTHS[key]
+    return targets
+
+
 def handle_clicks():
     for line in sys.stdin:
         try:
             event = json.loads(line.strip().lstrip(','))
             name, button = event.get('name'), event.get('button')
-            if name in ('sound', 'network', 'calendar', 'power') and button == 1:
-                panel = {
-                    'panel': name,
-                    'x': event.get('x', 0) - event.get('relative_x', 0),
-                    'y': event.get('y', 0) - event.get('relative_y', 0),
-                    'height': event.get('height', 26),
-                }
+            if name in WIDTHS and button == 1:
+                panel = {'panel': name, 'targets': targets_for(event, name)}
                 subprocess.Popen(
                     [sys.executable, str(Path(__file__).with_name('controls.py')), json.dumps(panel)],
                     stdout=subprocess.DEVNULL,
@@ -62,7 +78,7 @@ def main():
             {'name': 'power', 'full_text': '<span font_family="Symbols Nerd Font Mono" size="11000">\uf011</span>'},
         ]
         for block in blocks:
-            block.update(separator=False, separator_block_width=0, markup='pango', min_width=154 if block['name'] == 'calendar' else 26, align='center')
+            block.update(separator=False, separator_block_width=0, markup='pango', min_width='0' * WIDTHS[block['name']], align='center')
         print(json.dumps(blocks) + ',', flush=True)
         time.sleep(2)
 
