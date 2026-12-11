@@ -219,6 +219,6 @@ bar {
                 active_workspace #dedee3 #dedee3 #1d1d1f
                 inactive_workspace #e9e9ed #e9e9ed #616166
                 urgent_workspace #c54842 #c54842 #ffffff
-                binding_mode #0088ff #0088ff #ffffff
+                binding_mode #0066cc #0066cc #ffffff
         }
 }

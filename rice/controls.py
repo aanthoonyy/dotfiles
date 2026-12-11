@@ -57,10 +57,10 @@ window { background-color: transparent; }
 .card .check { color: #0066cc; font-size: 12pt; }
 .card .icon-button { padding: 6px; min-width: 24px; min-height: 24px; }
 .card scale trough { background-color: #d1d1d6; border: none; min-height: 5px; }
-.card scale highlight { background-color: #0088ff; border: none; }
+.card scale highlight { background-color: #0066cc; border: none; }
 .card scale slider { background-image: none; background-color: #ffffff; border: 1px solid #bdbdc2; min-width: 16px; min-height: 16px; transition: background-color 100ms ease-out; box-shadow: 0 1px 2px alpha(black, 0.12); }
 .card calendar { background-color: #ffffff; color: #1d1d1f; border: 1px solid #d1d1d6; border-radius: 7px; padding: 8px; }
-.card calendar:selected { background-color: #0088ff; color: #ffffff; }
+.card calendar:selected { background-color: #0066cc; color: #ffffff; }
 .card calendar.header { background-color: #ececf0; }
 ''')
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
