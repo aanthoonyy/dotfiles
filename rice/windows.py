@@ -300,6 +300,69 @@ def choose(labels, prompt):
     return None
 
 
+BROWSERS = ('firefox', 'chrom', 'brave', 'vivaldi', 'opera', 'edge')
+AGENTS = {'claude', 'pi', 'codex'}
+
+
+def process_names(root_pid):
+    children = {}
+    for entry in Path('/proc').iterdir():
+        if entry.name.isdigit():
+            try:
+                ppid = int((entry / 'stat').read_text().rsplit(')', 1)[1].split()[1])
+            except (OSError, IndexError, ValueError):
+                continue
+            children.setdefault(ppid, []).append(entry.name)
+    names, pending = set(), [str(root_pid)]
+    while pending:
+        pid = pending.pop()
+        try:
+            names.add((Path('/proc') / pid / 'comm').read_text().strip())
+        except OSError:
+            pass
+        pending += children.get(int(pid), [])
+    return names
+
+
+def home(node):
+    kind = (node.get('window_properties', {}).get('class') or '').lower()
+    if any(name in kind for name in BROWSERS):
+        return 1
+    if kind == 'kitty':
+        pid = subprocess.run(['xprop', '-id', str(node['window']), '_NET_WM_PID'], capture_output=True, text=True).stdout.split()[-1]
+        names = process_names(pid) if pid.isdigit() else set()
+        return 2 if 'nvim' in names else 3 if names & AGENTS else 4
+    return None
+
+
+def send_home(node, workspace):
+    target = home(node)
+    if workspace['name'] == '__i3_scratch' or target is None or workspace.get('num') == target:
+        return
+    command = f'[con_id={node["id"]}] move container to workspace number {target}'
+    if node.get('focused'):
+        command += f'; workspace number {target}'
+    i3.command(command)
+
+
+def sort_windows(windows):
+    for node, workspace in windows:
+        send_home({**node, 'focused': False}, workspace)
+
+
+def auto_sort(cid, title, checked):
+    # claude animates a spinner at the start of its title; only recheck on real changes
+    title = title or ''
+    while title and not title[0].isalnum():
+        title = title[1:]
+    if checked.get(cid) == title:
+        return
+    checked[cid] = title
+    for node, workspace in i3.windows():
+        if node['id'] == cid:
+            send_home(node, workspace)
+
+
 def history_path():
     return Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / f'rice-window-history-{os.getuid()}.json'
 
@@ -310,9 +373,12 @@ def track_focus():
         fcntl.flock(daemon_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return
+    global i3
+    checked = {}
     while True:
         try:
             connection = I3()
+            i3 = I3()
             order = [n['id'] for n, ws in connection.windows()]
             connection.request(2, json.dumps(['window']))
             while True:
@@ -328,6 +394,8 @@ def track_focus():
                     if event['change'] == 'focus':
                         order.insert(0, cid)
                     order = order[:100]
+                if cid and event.get('change') in ('new', 'title'):
+                    auto_sort(cid, event['container'].get('name'), checked)
         except (OSError, RuntimeError, subprocess.CalledProcessError):
             time.sleep(.25)
 
@@ -381,6 +449,8 @@ def main():
                 restore(selected)
             else:
                 i3.command(f'[con_id={selected["id"]}] focus')
+    elif action == 'sort':
+        sort_windows(windows)
     elif action == 'restore':
         hidden = [(n, ws) for n, ws in windows if ws['name'] == '__i3_scratch']
         ordered = list(state['minimized'])

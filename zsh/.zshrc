@@ -28,6 +28,22 @@ zstyle ':completion:*' list-colors 'di=34' 'ln=36'
 
 alias ll='ls -lah --group-directories-first --color=auto'
 
+# zathura: no file -> pick a PDF under ~ (or under a folder you pass, e.g. /);
+# the PDF takes this terminal's spot until closed
+zathura() {
+  local file=${1:-$HOME}
+  if [[ -d $file ]]; then
+    local pick=$(cd "$file" && fd -e pdf | fzf --prompt "PDF ${file/#$HOME/~}> ")
+    [[ -n $pick ]] || return
+    file=${file%/}/$pick
+  fi
+  local term=$(i3-msg -t get_tree | jq '.. | objects | select(.focused == true) | .id')
+  # i3's for_window rule hides the _pdf-marked terminal as zathura's window appears
+  i3-msg -q "[con_id=$term] mark _pdf"
+  command zathura "$file" "${@:2}" &>/dev/null
+  i3-msg -q "[con_id=$term floating] scratchpad show, floating disable; [con_id=$term] focus, unmark _pdf"
+}
+
 autoload -Uz vcs_info add-zsh-hook
 zstyle ':vcs_info:*' enable git
 zstyle ':vcs_info:git:*' check-for-changes true

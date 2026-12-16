@@ -24,9 +24,52 @@ local function default_branch()
   return "main"
 end
 
+-- swap the whole editor to another project, restoring its last session
+local previous_project
+
+local function open_project(dir)
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[b].modified then
+      vim.notify("Save or discard your changes first", vim.log.levels.WARN)
+      return
+    end
+  end
+  local persistence = require("persistence")
+  persistence.save()
+  previous_project = vim.fn.getcwd()
+  vim.lsp.stop_client(vim.lsp.get_clients())
+  vim.cmd("silent! %bwipeout!")
+  vim.cmd.cd(dir)
+  persistence.load()
+end
+
+local function switch_project()
+  local dirs = vim.fn.globpath(vim.fn.expand("~/Documents"), "*/", false, true)
+  local names = vim.tbl_map(function(d)
+    return vim.fn.fnamemodify(d, ":h:t")
+  end, dirs)
+  vim.ui.select(names, { prompt = "Project" }, function(name)
+    if name then
+      open_project(vim.fn.expand("~/Documents/" .. name))
+    end
+  end)
+end
+
+local function last_project()
+  if previous_project then
+    open_project(previous_project)
+  else
+    vim.notify("No previous project yet", vim.log.levels.INFO)
+  end
+end
+
+vim.keymap.set("n", "<D-p>", switch_project, { desc = "Switch project" })
+
 -- { lowercase name, Command, what it does, action }
 local commands = {
   -- getting around
+  { "project", "Project", "Switch to another ~/Documents project", switch_project },
+  { "lastproject", "LastProject", "Jump back to the previous project", last_project },
   { "files", "Files", "Fuzzy-find a file", press("<leader><space>") },
   { "recent", "Recent", "Recently opened files", press("<leader>fr") },
   { "grep", "Grep", "Search text across the project", press("<leader>/") },
