@@ -199,7 +199,7 @@ bindsym $mod+Up exec --no-startup-id python3 ~/.config/rice/windows.py maximize
 bindsym $mod+Shift+Down exec --no-startup-id python3 ~/.config/rice/windows.py restore
 bindsym $mod+t exec --no-startup-id python3 ~/.config/rice/windows.py retile
 bindsym $mod+s exec --no-startup-id python3 ~/.config/rice/windows.py sort
-bindsym Mod1+Tab exec --no-startup-id python3 ~/.config/rice/windows.py alt-tab
+bindsym Mod1+Tab exec --no-startup-id python3 ~/.config/rice/windows.py cmd-tab
 bindsym Mod1+Shift+Tab exec --no-startup-id python3 ~/.config/rice/windows.py switch
 
 bar {

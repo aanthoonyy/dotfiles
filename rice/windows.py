@@ -291,8 +291,94 @@ def snap_drag(node, workspace):
     preview.destroy()
 
 
-def choose(labels, prompt):
-    args = ['rofi', '-dmenu', '-i', '-no-custom', '-format', 'i', '-p', prompt]
+# macOS-style app switcher: hold Alt, tap Tab to move right, release Alt to pick
+CMD_TAB = [
+    '-show-icons', '-selected-row', '1',
+    '-hover-select', '-me-select-entry', '', '-me-accept-entry', 'MousePrimary',
+    '-kb-cancel', 'Escape,Alt+Escape',
+    '-kb-element-next', 'Alt+Tab,Right',
+    '-kb-element-prev', 'Alt+ISO_Left_Tab,Left',
+    '-kb-move-char-forward', '', '-kb-move-char-back', '',
+]
+
+
+def alt_held():
+    x = c.CDLL('libX11.so.6')
+    x.XOpenDisplay.restype = c.c_void_p
+    x.XOpenDisplay.argtypes = [c.c_char_p]
+    x.XQueryKeymap.argtypes = [c.c_void_p, c.c_char_p]
+    x.XKeysymToKeycode.argtypes = [c.c_void_p, c.c_ulong]
+    x.XCloseDisplay.argtypes = [c.c_void_p]
+    d = x.XOpenDisplay(None)
+    if not d:
+        return False
+    keys = c.create_string_buffer(32)
+    x.XQueryKeymap(d, keys)
+    held = any(keys.raw[k // 8] & (1 << k % 8) for k in (x.XKeysymToKeycode(d, sym) for sym in (0xffe9, 0xffea)) if k)
+    x.XCloseDisplay(d)
+    return held
+
+
+ICONS = Path(__file__).parent / 'icons'
+
+
+def switcher_entry(node):
+    # (dedupe key, label, icon): other apps collapse to one entry, each kitty window shows what runs in it
+    kind = (node['window_properties'].get('class') or '').lower().rsplit('.', 1)[-1]
+    if kind != 'kitty':
+        return kind, kind, kind
+    names = kitty_programs(node)
+    for program in ('nvim', 'claude', 'pi', 'codex'):
+        if program in names:
+            icon = ICONS / f'{program}.svg'
+            return node['id'], program, str(icon) if icon.exists() else 'kitty'
+    folder = (node.get('name') or '').rstrip('/').rsplit('/', 1)[-1] or 'kitty'
+    return node['id'], folder[:14], 'kitty'
+
+
+def cmd_tab(windows):
+    entries, seen = [], set()
+    for pair in windows:
+        if pair[1]['name'] == '__i3_scratch':
+            continue
+        key, label, icon = switcher_entry(pair[0])
+        if key not in seen:
+            seen.add(key)
+            entries.append((pair, label, icon))
+    if len(entries) < 2:
+        return None
+    if not alt_held():  # quick tap: straight to the previous app
+        return windows.index(entries[1][0])
+    theme = (f'window {{ width: {len(entries) * 112 + 24}px; }} mainbox {{ children: [listview]; }} '
+             f'listview {{ columns: {len(entries)}; lines: 1; flow: horizontal; fixed-columns: true; spacing: 4px; }} '
+             'element { orientation: vertical; padding: 10px; } '
+             'element-icon { size: 64px; horizontal-align: 0.5; } '
+             'element-text { horizontal-align: 0.5; }')
+    labels = [f'{label}\0icon\x1f{icon}' for pair, label, icon in entries]
+    rofi = subprocess.Popen(['rofi', '-dmenu', '-i', '-no-custom', '-format', 'i', *CMD_TAB, '-theme-str', theme],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    rofi.stdin.write('\n'.join(labels))
+    rofi.stdin.close()
+    # rofi misses an Alt release when Alt was pressed before it opened, so watch Alt here
+    # and press Return once rofi's window is up (so the key can't land in another window)
+    shown = False
+    for _ in range(100):
+        shown = subprocess.run(['xdotool', 'search', '--onlyvisible', '--class', '[Rr]ofi'], capture_output=True).returncode == 0
+        if shown or rofi.poll() is not None:
+            break
+        time.sleep(.02)
+    while shown and rofi.poll() is None:
+        if not alt_held():
+            if rofi.poll() is None:
+                subprocess.run(['xdotool', 'key', 'Return'])
+            break
+        time.sleep(.02)
+    out = rofi.communicate()[0].strip()
+    return windows.index(entries[int(out)][0]) if out.isdigit() and int(out) < len(entries) else None
+
+
+def choose(labels, prompt, extra=()):
+    args = ['rofi', '-dmenu', '-i', '-no-custom', '-format', 'i', '-p', prompt, *extra]
     result = subprocess.run(args, input='\n'.join(labels), capture_output=True, text=True)
     if result.returncode == 0 and result.stdout.strip().isdigit():
         index = int(result.stdout.strip())
@@ -324,13 +410,17 @@ def process_names(root_pid):
     return names
 
 
+def kitty_programs(node):
+    pid = subprocess.run(['xprop', '-id', str(node['window']), '_NET_WM_PID'], capture_output=True, text=True).stdout.split()[-1]
+    return process_names(pid) if pid.isdigit() else set()
+
+
 def home(node):
     kind = (node.get('window_properties', {}).get('class') or '').lower()
     if any(name in kind for name in BROWSERS):
         return 1
     if kind == 'kitty':
-        pid = subprocess.run(['xprop', '-id', str(node['window']), '_NET_WM_PID'], capture_output=True, text=True).stdout.split()[-1]
-        names = process_names(pid) if pid.isdigit() else set()
+        names = kitty_programs(node)
         return 2 if 'nvim' in names else 3 if names & AGENTS else 4
     return None
 
@@ -339,28 +429,12 @@ def send_home(node, workspace):
     target = home(node)
     if workspace['name'] == '__i3_scratch' or target is None or workspace.get('num') == target:
         return
-    command = f'[con_id={node["id"]}] move container to workspace number {target}'
-    if node.get('focused'):
-        command += f'; workspace number {target}'
-    i3.command(command)
+    i3.command(f'[con_id={node["id"]}] move container to workspace number {target}')
 
 
 def sort_windows(windows):
     for node, workspace in windows:
-        send_home({**node, 'focused': False}, workspace)
-
-
-def auto_sort(cid, title, checked):
-    # claude animates a spinner at the start of its title; only recheck on real changes
-    title = title or ''
-    while title and not title[0].isalnum():
-        title = title[1:]
-    if checked.get(cid) == title:
-        return
-    checked[cid] = title
-    for node, workspace in i3.windows():
-        if node['id'] == cid:
-            send_home(node, workspace)
+        send_home(node, workspace)
 
 
 def history_path():
@@ -373,12 +447,9 @@ def track_focus():
         fcntl.flock(daemon_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return
-    global i3
-    checked = {}
     while True:
         try:
             connection = I3()
-            i3 = I3()
             order = [n['id'] for n, ws in connection.windows()]
             connection.request(2, json.dumps(['window']))
             while True:
@@ -394,8 +465,6 @@ def track_focus():
                     if event['change'] == 'focus':
                         order.insert(0, cid)
                     order = order[:100]
-                if cid and event.get('change') in ('new', 'title'):
-                    auto_sort(cid, event['container'].get('name'), checked)
         except (OSError, RuntimeError, subprocess.CalledProcessError):
             time.sleep(.25)
 
@@ -437,10 +506,12 @@ def main():
         if display:
             root = xlib.XDefaultRootWindow(display)
             snap_drag(node, workspace)
-    elif action in ('switch', 'alt-tab'):
+    elif action in ('switch', 'alt-tab', 'cmd-tab'):
         candidates = [(n, ws) for n, ws in windows if n['id'] != node['id']]
         if action == 'alt-tab':
             index = windows.index(candidates[0]) if candidates else None
+        elif action == 'cmd-tab':
+            index = cmd_tab(windows)
         else:
             index = choose([n.get('name', 'Window').replace('\n', ' ') + ('  —  minimized' if ws['name'] == '__i3_scratch' else '  —  ' + ws['name']) for n, ws in windows], 'Windows')
         if index is not None:
